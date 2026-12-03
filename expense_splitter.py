@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable
+from typing import Iterable, Sequence
 
 
 @dataclass(frozen=True)
@@ -35,18 +35,45 @@ class Settlement:
         return f"{self.debtor} owes {self.creditor} ${self.amount:.2f}"
 
 
+def equal_shares(amount: float, participants: Sequence[str]) -> dict[str, float]:
+    """
+    Split ``amount`` equally among ``participants`` in whole cents.
+
+    Rounding rule: convert the amount to integer cents (half-up), give each
+    person ``total_cents // n``, then assign leftover cents one at a time to
+    participants in the order they appear. The first leftover cent goes to the
+    first participant, the second leftover cent to the second participant, and
+    so on. Shares always sum exactly to the rounded total.
+    """
+    if amount < 0:
+        raise ValueError("amount must be non-negative")
+    if not participants:
+        raise ValueError("participants must not be empty")
+
+    total_cents = int(amount * 100 + 0.5)
+    n = len(participants)
+    base, leftover = divmod(total_cents, n)
+    shares: dict[str, float] = {}
+    for index, person in enumerate(participants):
+        cents = base + (1 if index < leftover else 0)
+        shares[person] = round(cents / 100.0, 2)
+    return shares
+
+
 def balances(expenses: Iterable[Expense]) -> dict[str, float]:
     """
     Compute net balance for each person.
 
     Positive balance means the person should receive money.
     Negative balance means the person owes money.
+    Shares use :func:`equal_shares` so uneven cent remainders are assigned
+    in participant order.
     """
     nets: dict[str, float] = {}
     for expense in expenses:
-        share = expense.amount / len(expense.participants)
+        shares = equal_shares(expense.amount, expense.participants)
         nets[expense.payer] = nets.get(expense.payer, 0.0) + expense.amount
-        for person in expense.participants:
+        for person, share in shares.items():
             nets[person] = nets.get(person, 0.0) - share
     return {person: round(amount, 2) for person, amount in nets.items()}
 

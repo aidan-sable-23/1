@@ -2,7 +2,7 @@
 
 import pytest
 
-from expense_splitter import Expense, Settlement, balances, settle
+from expense_splitter import Expense, Settlement, balances, equal_shares, settle
 
 
 def test_balances_equal_split() -> None:
@@ -62,3 +62,26 @@ def test_expense_validation() -> None:
 
 def test_settlement_str() -> None:
     assert str(Settlement("Bob", "Alice", 12.5)) == "Bob owes Alice $12.50"
+
+
+def test_ten_dollars_split_three_ways_assigns_extra_cent() -> None:
+    """$10.00 / 3 leaves one leftover cent; it goes to the first participant."""
+    participants = ("Alice", "Bob", "Carol")
+    shares = equal_shares(10.0, participants)
+
+    assert shares == {
+        "Alice": 3.34,  # first participant gets the extra cent
+        "Bob": 3.33,
+        "Carol": 3.33,
+    }
+    assert sum(shares.values()) == pytest.approx(10.0)
+    assert round(sum(shares.values()), 2) == 10.0
+
+    # The same rule flows through balances when Alice pays the $10.
+    nets = balances([Expense("Alice", 10.0, participants)])
+    assert nets == {
+        "Alice": 6.66,  # paid 10.00, owes only her 3.34 share
+        "Bob": -3.33,
+        "Carol": -3.33,
+    }
+    assert round(sum(nets.values()), 2) == 0.0
